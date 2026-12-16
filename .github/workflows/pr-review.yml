@@ -1,0 +1,48 @@
+name: pr-review
+
+on:
+  pull_request:                      # NOT pull_request_target: no secrets/write token for untrusted fork code
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Least privilege. No `contents: write` => the token cannot merge or push.
+# Keep repo setting "Allow GitHub Actions to create and approve pull requests" OFF => the token cannot approve.
+permissions:
+  contents: read
+  pull-requests: write               # needed to post review comments (the agent itself only ever sends event=COMMENT)
+
+env:
+  AGENT_DIR: tools/pr-review-agent   # the agent is vendored in this fork
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8               # hard wall-clock ceiling on top of REVIEW_MAX_SECONDS
+    steps:
+      # Run the agent code from the BASE commit, so a PR cannot modify the reviewer that reviews it.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install ${{ env.AGENT_DIR }}
+      - name: Review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LANGSMITH_TRACING: "false"                # no LangSmith key configured for this fork
+          REVIEW_BACKEND: anthropic
+          REVIEW_MODEL: claude-haiku-5-5
+          REVIEW_PRICE_IN_PER_MTOK: "0.10"
+          REVIEW_PRICE_OUT_PER_MTOK: "0.50"
+          REVIEW_MAX_COST_USD: "0.10"
+          REVIEW_MAX_SECONDS: "240"
+          REVIEW_MAX_LLM_CALLS: "20"
+        run: >
+          .venv/bin/pr-review review
+          --repo "${{ github.repository }}" --pr ${{ github.event.pull_request.number }}
+          --require-llm
