@@ -1,0 +1,40 @@
+name: ci-gate
+
+# Quality gate for changes to the agent. Free and deterministic: no API key, no model calls.
+# Required check on master: a regression in detection, false findings or citations blocks the merge.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: tools/pr-review-agent
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e ".[dev]"
+      - name: Unit tests (includes the permission-boundary tests)
+        run: .venv/bin/python -m pytest -q
+      - name: Permission-boundary suite
+        run: .venv/bin/pr-review permissions
+      - name: Evaluate the three sets (deterministic layer, no model)
+        run: |
+          .venv/bin/pr-review eval --cases eval/cases_ts --base eval/ts_base --backend none --out eval/results
+          .venv/bin/pr-review eval --cases eval/cases_synth --backend none --out eval/results
+          .venv/bin/pr-review eval --cases eval/cases --backend none --out eval/results
+      - name: Gate on detection, false findings and citations
+        run: |
+          .venv/bin/python scripts/ci_gate.py eval/results/report-cases_ts-none-all.json eval/gate_thresholds.json typescript
+          .venv/bin/python scripts/ci_gate.py eval/results/report-cases_synth-none-all.json eval/gate_thresholds.json synthetic
+          .venv/bin/python scripts/ci_gate.py eval/results/report-cases-none-all.json eval/gate_thresholds.json python

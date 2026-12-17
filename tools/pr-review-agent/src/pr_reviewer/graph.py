@@ -30,6 +30,9 @@ from pr_reviewer.rules import RuleSet, load_rules
 from pr_reviewer.sources import PRSource
 from pr_reviewer.static import redact_secrets, run_static
 
+# Upper bound for one model call's timeout (the SDK may retry within it), so one hung call cannot eat the whole review budget.
+MAX_CALL_SECONDS = 60.0
+
 
 class ReviewState(TypedDict, total=False):
     run_id: str
@@ -133,7 +136,7 @@ def build_graph(c: Ctx):
             return {"skipped": [f"{unit.path}: {reason}"]}
         try:
             parsed, usage = c.backend.structured(system, user, FileReview, max_tokens=s.max_output_tokens,
-                                                 timeout=c.budget.remaining_seconds())
+                                                 timeout=min(c.budget.remaining_seconds(), MAX_CALL_SECONDS))
         except Exception as e:  # fail closed on this unit, keep reviewing others
             c.budget.settle(reserved, None)
             return {"llm_errors": [f"{unit.path}: {_err_text(e)}"], "skipped": [f"{unit.path}: llm_error"]}
@@ -193,7 +196,8 @@ def build_graph(c: Ctx):
         if reason:
             return {"skipped": [f"critic: {reason}"]}  # fail open: keep findings, note it
         try:
-            parsed, usage = c.backend.structured(system, user, Critique, max_tokens=1500, timeout=c.budget.remaining_seconds())
+            parsed, usage = c.backend.structured(system, user, Critique, max_tokens=1500,
+                                                 timeout=min(c.budget.remaining_seconds(), MAX_CALL_SECONDS))
         except Exception as e:
             c.budget.settle(reserved, None)
             return {"llm_errors": [f"critic: {_err_text(e)}"]}

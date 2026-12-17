@@ -1,0 +1,5 @@
+{
+  "python":    {"min_detection_rate": 0.59, "max_false_finding_rate": 0.0, "min_citation_accuracy": 1.0},
+  "synthetic": {"min_detection_rate": 0.68, "max_false_finding_rate": 0.0, "min_citation_accuracy": 1.0},
+  "typescript": {"min_detection_rate": 0.41, "max_false_finding_rate": 0.0, "min_citation_accuracy": 1.0}
+}
