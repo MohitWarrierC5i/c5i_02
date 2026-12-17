@@ -30,13 +30,21 @@ def render_summary(meta: PRMeta, findings: list[Finding], metrics: dict, skipped
     counts: dict[str, int] = {}
     for f in findings:
         counts[f.severity.value] = counts.get(f.severity.value, 0) + 1
-    head = "No issues found." if not findings else "Findings: " + ", ".join(
-        f"{n} {s}" for s, n in sorted(counts.items(), key=lambda kv: SEVERITY_RANK[Severity(kv[0])]))
+    if findings:
+        head = "Findings: " + ", ".join(
+            f"{n} {s}" for s, n in sorted(counts.items(), key=lambda kv: SEVERITY_RANK[Severity(kv[0])]))
+        if skipped:
+            head += " (incomplete review)"
+    elif skipped:
+        # Never let a broken or truncated review read as a clean one.
+        head = "REVIEW INCOMPLETE - no findings were reported, but part of the change was not reviewed."
+    else:
+        head = "No issues found."
     lines = [f"### Automated PR review — {head}", ""]
     for f in findings:
         lines.append(f"- **{f.severity.value}** `{f.path}:{f.line}` {f.title}")
     if skipped:
-        lines += ["", f"_Review truncated by ceiling — not reviewed: {len(skipped)} unit(s) ({'; '.join(skipped[:3])})._"]
+        lines += ["", f"_Review truncated (ceiling reached or model error) — not reviewed: {len(skipped)} unit(s) ({'; '.join(skipped[:3])})._"]
     lines += ["", f"<sub>cost ${metrics.get('cost_usd', 0):.4f} / ${metrics.get('max_cost_usd', 0):.2f} · "
                   f"{metrics.get('seconds', 0):.1f}s / {metrics.get('max_seconds', 0):.0f}s · "
                   f"{metrics.get('llm_calls', 0)} LLM calls · dropped for bad citation/low confidence: "
