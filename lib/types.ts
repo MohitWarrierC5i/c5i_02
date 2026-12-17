@@ -15,3 +15,6 @@ export const STATUSES: { key: Status; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
   { key: "done", label: "Done" },
 ];
+
+export const isStatus = (value: unknown): value is Status =>
+  STATUSES.some((s) => s.key === value);
