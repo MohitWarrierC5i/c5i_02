@@ -21,14 +21,6 @@ rules:
     description: dangerouslySetInnerHTML, eval and new Function on case data enable XSS/code injection. (Generic baseline.)
     pattern: |-
       dangerouslySetInnerHTML|\beval\(|new\s+Function\(
-  - id: DB-001
-    title: No database or external datastore - storage is the in-memory Map
-    severity: high
-    category: architecture
-    paths: ["app/*", "components/*", "lib/*"]
-    description: CLAUDE.md and ARCHITECTURE.md - "there is no database. Do not add one."
-    pattern: |-
-      (?:from\s+|require\(\s*)["'](?:@prisma/client|prisma|mongoose|mongodb|pg|mysql2?|sqlite3|better-sqlite3|typeorm|sequelize|drizzle-orm|knex|ioredis|redis|@supabase/supabase-js|firebase)(?:["']|/)
   - id: DB-002
     title: Do not add a database dependency
     severity: high
