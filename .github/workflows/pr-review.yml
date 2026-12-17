@@ -33,7 +33,7 @@ jobs:
       - name: Review
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_DEMO }}
           LANGSMITH_TRACING: "false"                # no LangSmith key configured for this fork
           REVIEW_BACKEND: anthropic
           REVIEW_MODEL: claude-haiku-5-5
