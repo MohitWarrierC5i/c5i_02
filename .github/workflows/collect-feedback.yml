@@ -1,0 +1,58 @@
+name: collect-review-feedback
+
+# Records which agent findings the human reviewer accepted (reactions / addressed) -> ledger (+ LangSmith when enabled).
+# Read-only: it only reads PR comments and their reactions. Runs hourly, when a PR closes, on demand, and once when this file changes.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [".github/workflows/collect-feedback.yml"]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  AGENT_DIR: tools/pr-review-agent   # the agent is vendored in this fork
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install ${{ env.AGENT_DIR }}
+      - name: Collect feedback
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}      # the gh CLI reads this name
+          LANGSMITH_TRACING: "false"                 # set to "true" and add LANGSMITH_API_KEY to also push feedback to LangSmith
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          CLOSED_PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            prs="$CLOSED_PR"
+          else
+            prs=$(gh pr list --repo "$REPO" --state all --limit 20 --json number -q '.[].number')
+          fi
+          echo "PRs to check: $prs"
+          for pr in $prs; do
+            .venv/bin/pr-review collect-feedback --repo "$REPO" --pr "$pr"
+          done
+          echo "--- ledger ---"
+          cat .review-data/feedback.jsonl 2>/dev/null || echo "(no agent comments found yet)"
+          echo "--- summary ---"
+          .venv/bin/pr-review feedback-report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-feedback-ledger
+          path: .review-data/feedback.jsonl
+          if-no-files-found: ignore
